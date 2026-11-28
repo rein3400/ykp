@@ -19,3 +19,11 @@ export function isPinAuthEnabled(): boolean {
 export function isGoogleAuthEnabledClient(): boolean {
   return process.env.NEXT_PUBLIC_YKP_AUTH_GOOGLE_ENABLED === "1";
 }
+
+/**
+ * Preview/demo mode. When off (default), preview badges are hidden so the UI
+ * looks production-clean. Set NEXT_PUBLIC_YKP_PREVIEW=1 for demos.
+ */
+export function isPreviewModeClient(): boolean {
+  return process.env.NEXT_PUBLIC_YKP_PREVIEW === "1";
+}

@@ -4,6 +4,7 @@ import {
   isGoogleAuthEnabled,
   isPinAuthEnabled,
   isGoogleAuthEnabledClient,
+  isPreviewModeClient,
 } from "../app/lib/auth-flags.ts";
 
 test("off by default", () => {
@@ -22,4 +23,11 @@ test("on when set to 1", () => {
   assert.equal(isGoogleAuthEnabled(), true);
   assert.equal(isPinAuthEnabled(), true);
   assert.equal(isGoogleAuthEnabledClient(), true);
+});
+
+test("preview mode off by default, on when set to 1", () => {
+  delete process.env.NEXT_PUBLIC_YKP_PREVIEW;
+  assert.equal(isPreviewModeClient(), false);
+  process.env.NEXT_PUBLIC_YKP_PREVIEW = "1";
+  assert.equal(isPreviewModeClient(), true);
 });
