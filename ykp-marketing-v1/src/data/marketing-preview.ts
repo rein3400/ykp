@@ -126,3 +126,42 @@ export const INITIAL_PLANS: ContentPlan[] = [
     status: 'Draft'
   }
 ];
+
+export interface TaskItem {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export interface NoteItem {
+  id: string;
+  text: string;
+}
+
+export interface ActivityItem {
+  id: string;
+  text: string;
+  at: string;
+}
+
+export type PublicationStatus = 'Terjadwal' | 'Terbit';
+
+export const PUBLICATION_STATUSES: PublicationStatus[] = ['Terjadwal', 'Terbit'];
+
+export interface Publication {
+  id: string;
+  title: string;
+  channel: string;
+  date: string;
+  status: PublicationStatus;
+}
+
+export interface MarketingSettings {
+  defaultChannel: string;
+  weeklyTarget: number;
+}
+
+export const DEFAULT_SETTINGS: MarketingSettings = {
+  defaultChannel: 'Instagram',
+  weeklyTarget: 3
+};

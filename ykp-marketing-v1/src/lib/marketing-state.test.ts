@@ -7,6 +7,17 @@ import {
   removePlan,
   setPlanStatus,
   filterPlans,
+  addTask,
+  toggleTask,
+  removeTask,
+  addNote,
+  removeNote,
+  addActivity,
+  addPublication,
+  setPublicationStatus,
+  removePublication,
+  mergeSettings,
+  plansByStatus,
   ALL_BRANDS
 } from './marketing-state';
 import { CONTENT_REFERENCES, META_GUIDE_ITEMS } from '@/data/marketing-preview';
@@ -52,5 +63,47 @@ describe('marketing state', () => {
     expect(filterPlans(added, 'Sekar Pizza')).toHaveLength(1);
     expect(filterPlans(added, 'Suburbuns')).toHaveLength(0);
     expect(filterPlans(added, ALL_BRANDS)).toHaveLength(1);
+  });
+
+  it('handles tasks, notes, activity, publications and settings', () => {
+    const tasks = addTask([], { id: 'T1', title: 'A', done: false });
+    expect(tasks).toHaveLength(1);
+    expect(toggleTask(tasks, 'T1')[0].done).toBe(true);
+    expect(removeTask(tasks, 'T1')).toHaveLength(0);
+
+    const notes = addNote([], { id: 'N1', text: 'hi' });
+    expect(removeNote(notes, 'N1')).toHaveLength(0);
+
+    const a1 = addActivity([], { id: 'A1', text: 'x', at: 'now' }, 2);
+    const a2 = addActivity(a1, { id: 'A2', text: 'y', at: 'now' }, 2);
+    const a3 = addActivity(a2, { id: 'A3', text: 'z', at: 'now' }, 2);
+    expect(a3).toHaveLength(2);
+    expect(a3[0].id).toBe('A3');
+
+    const pubs = addPublication([], {
+      id: 'PB1',
+      title: 'T',
+      channel: 'IG',
+      date: '2026-12-01',
+      status: 'Terjadwal'
+    });
+    expect(setPublicationStatus(pubs, 'PB1', 'Terbit')[0].status).toBe('Terbit');
+    expect(removePublication(pubs, 'PB1')).toHaveLength(0);
+
+    const settings = mergeSettings({ defaultChannel: 'IG', weeklyTarget: 3 }, { weeklyTarget: 5 });
+    expect(settings.weeklyTarget).toBe(5);
+    expect(settings.defaultChannel).toBe('IG');
+  });
+
+  it('counts plans by status', () => {
+    const base = { title: 'x', brand: 'Funkydak' as const, channel: 'IG', date: '2026-12-01' };
+    const counts = plansByStatus([
+      { ...base, id: '1', status: 'Ide' },
+      { ...base, id: '2', status: 'Ide' },
+      { ...base, id: '3', status: 'Terbit' }
+    ]);
+    expect(counts.Ide).toBe(2);
+    expect(counts.Terbit).toBe(1);
+    expect(counts.Draft).toBe(0);
   });
 });

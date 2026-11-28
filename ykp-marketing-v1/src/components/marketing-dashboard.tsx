@@ -5,6 +5,12 @@ import { BrandSwitcher } from './brand-switcher';
 import { MetaGuide } from './meta-guide';
 import { ContentReferenceCard } from './content-reference';
 import { ContentPlanner } from './content-planner';
+import { TasksPanel } from './tasks-panel';
+import { PublicationsPanel } from './publications-panel';
+import { PerformancePanel } from './performance-panel';
+import { NotesPanel } from './notes-panel';
+import { ActivityPanel } from './activity-panel';
+import { SettingsPanel } from './settings-panel';
 import { CONTENT_REFERENCES, DISCLAIMERS, META_GUIDE_ITEMS } from '@/data/marketing-preview';
 import {
   ALL_BRANDS,
@@ -110,6 +116,12 @@ export function MarketingDashboard() {
           </section>
 
           <ContentPlanner brand={brand} />
+          <TasksPanel />
+          <PublicationsPanel />
+          <PerformancePanel />
+          <NotesPanel />
+          <ActivityPanel />
+          <SettingsPanel />
         </main>
       </div>
     </div>

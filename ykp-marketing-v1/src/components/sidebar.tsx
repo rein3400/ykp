@@ -1,13 +1,13 @@
 const MENU: Array<{ label: string; href: string; soon?: boolean }> = [
   { label: 'Dashboard Marketing', href: '/marketing' },
-  { label: 'Ngobrol Konten', href: '#', soon: true },
+  { label: 'Ngobrol Konten', href: '#ngobrol-konten' },
   { label: 'Arahan Konten', href: '/marketing#arahan-konten' },
   { label: 'Content Planner', href: '#content-planner' },
-  { label: 'Tugas Konten', href: '#', soon: true },
-  { label: 'Publikasi', href: '#', soon: true },
-  { label: 'Performa & Hasil', href: '#', soon: true },
-  { label: 'Pengaturan', href: '#', soon: true },
-  { label: 'Log Aktivitas', href: '#', soon: true }
+  { label: 'Tugas Konten', href: '#tugas-konten' },
+  { label: 'Publikasi', href: '#publikasi' },
+  { label: 'Performa & Hasil', href: '#performa-hasil' },
+  { label: 'Pengaturan', href: '#pengaturan' },
+  { label: 'Log Aktivitas', href: '#log-aktivitas' }
 ];
 
 export function Sidebar() {
