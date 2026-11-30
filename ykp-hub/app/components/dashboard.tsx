@@ -73,7 +73,7 @@ export function Dashboard(props: Props) {
       <header className="sticky top-0 z-30 glass border-b border-slate-200/60 dark:border-slate-800/60 shadow-sm">
         <div className="max-w-6xl mx-auto px-4 md:px-8 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shrink-0">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl gradient-brand text-white shadow-md shrink-0">
               <HubLogo className="h-5 w-5" />
             </span>
             <div className="min-w-0 hidden sm:block">
@@ -225,7 +225,7 @@ function Footer({ apps, role }: { apps: AppDef[]; role: string }) {
             v0.1.0 · {buildDate}
             <br />
             <a
-              className="hover:text-blue-600 dark:hover:text-blue-400"
+              className="hover:text-[#E01020] dark:hover:text-red-400"
               href="https://github.com/rein3400/ykp"
               target="_blank"
               rel="noreferrer"
