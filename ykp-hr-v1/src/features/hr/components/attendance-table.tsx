@@ -85,13 +85,25 @@ export function AttendanceTable({ employees, outlets }: { employees: EmpOpt[]; o
     }
   }
 
+  function currentPosition(): Promise<{ latitude: number; longitude: number } | null> {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      );
+    });
+  }
+
   async function clockIn(employeeId: string) {
     setSaving(true);
     try {
+      const pos = await currentPosition();
       const r = await fetch('/api/hr/attendance/clock-in', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ employee_id: employeeId, outlet_id: '', date: today })
+        body: JSON.stringify({ employee_id: employeeId, latitude: pos?.latitude, longitude: pos?.longitude })
       });
       if (!r.ok) {
         const j = await r.json().catch(() => ({}));
@@ -115,10 +127,11 @@ export function AttendanceTable({ employees, outlets }: { employees: EmpOpt[]; o
   async function clockOut(attendanceId: string) {
     setSaving(true);
     try {
+      const pos = await currentPosition();
       const r = await fetch('/api/hr/attendance/clock-out', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ attendance_id: attendanceId })
+        body: JSON.stringify({ attendance_id: attendanceId, latitude: pos?.latitude, longitude: pos?.longitude })
       });
       if (!r.ok) {
         const j = await r.json().catch(() => ({}));

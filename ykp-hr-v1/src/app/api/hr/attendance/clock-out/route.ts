@@ -7,7 +7,11 @@ import { can, Role } from '@/lib/rbac';
 import { performClockOut } from '@/lib/attendance-service';
 import { z } from 'zod';
 
-const schema = z.object({ attendance_id: z.string().min(1) });
+const schema = z.object({
+  attendance_id: z.string().min(1),
+  latitude: z.union([z.number(), z.string()]).optional(),
+  longitude: z.union([z.number(), z.string()]).optional()
+});
 
 export const POST = handler(async (req) => {
   const session = await getSession();
@@ -25,6 +29,8 @@ export const POST = handler(async (req) => {
 
   const result = await performClockOut({
     attendanceId: parsed.data.attendance_id,
+    latitude: parsed.data.latitude,
+    longitude: parsed.data.longitude,
     actor: { userId: session.userId, role: session.role, employeeId: session.employeeId },
     source: 'web'
   });

@@ -7,7 +7,7 @@
  * in-memory mock store when Google Sheets env is missing — so these functions
  * are unit-testable against real seeded data.
  */
-import { appendRows, TABS, findRow, updateRow } from '@/db/sheets';
+import { appendRows, TABS, findRow, readTab, updateRow } from '@/db/sheets';
 import { assertEmployee, nextSequentialId } from '@/lib/repo';
 import {
   findTodayAttendance,
@@ -17,6 +17,7 @@ import {
 import { logAudit } from '@/lib/audit';
 import { attendanceTargetGuard } from '@/lib/rbac-guard';
 import { classifyLocation, parseGeoPoint } from '@/lib/attendance-geo';
+import { resolveOutletForGeo, type OutletRow } from '@/lib/attendance-outlet';
 import { formatTimeWib, nowTimestampWib, todayWib } from '@/lib/format';
 import type { SessionUser } from '@/lib/session';
 
@@ -73,13 +74,16 @@ function telegramGeoError(classification: string, distance: number, radius: numb
 async function checkTelegramGeo(employeeId: string, latitude?: number | string, longitude?: number | string) {
   const employee = await findRow(TABS.employees, 'employee_id', employeeId);
   const outletId = employee?.row.outlet_id ?? '';
-  const outlet = outletId ? await findRow(TABS.outlets, 'outlet_id', outletId) : null;
-  const verdict = classifyLocation(parseGeoPoint(latitude, longitude), outlet?.row ? {
-    latitude: Number(outlet.row.latitude),
-    longitude: Number(outlet.row.longitude),
-    attendanceRadiusM: Number(outlet.row.attendance_radius_m)
-  } : null);
-  return { verdict, employee: employee?.row };
+  const outlets = (await readTab<Record<string, string>>(TABS.outlets)) as unknown as OutletRow[];
+  const resolved = resolveOutletForGeo(outletId, parseGeoPoint(latitude, longitude), outlets);
+  const matched = outlets.find((row) => row.outlet_id === resolved.outletId) as unknown as Record<string, string> | undefined;
+  return {
+    verdict: resolved.verdict,
+    resolvedOutletId: resolved.outletId,
+    crossOutlet: resolved.crossOutlet,
+    outletName: matched?.outlet_name || resolved.outletId,
+    employee: employee?.row
+  };
 }
 
 const MISSING_REF: ServiceError = { status: 400, code: 'missing_ref', message: 'Missing ref' };
@@ -121,7 +125,8 @@ export async function performClockIn(input: {
 
   const emp = await findRow(TABS.employees, 'employee_id', input.employeeId);
   const employee = emp?.row;
-  const outletId = employee?.outlet_id ?? '';
+  let outletId = employee?.outlet_id ?? '';
+  let crossOutletNote = '';
 
   let checkInLocation = '';
   let latStr = '';
@@ -130,30 +135,29 @@ export async function performClockIn(input: {
   const reportedGeo = parseGeoPoint(input.latitude, input.longitude);
   const isTelegramStaff = input.source === 'telegram' && !GEO_EXEMPT_ROLES.has((input.actor.role ?? '').toLowerCase());
   if (isTelegramStaff) {
-    const { verdict } = await checkTelegramGeo(input.employeeId, input.latitude, input.longitude);
-    checkInLocation = verdict.classification;
-    if (verdict.radiusMeters) radiusStr = String(verdict.radiusMeters);
-    if (verdict.classification !== 'INSIDE_RADIUS') {
-      return { ok: false, error: telegramGeoError(verdict.classification, verdict.distanceMeters, verdict.radiusMeters) };
+    const geo = await checkTelegramGeo(input.employeeId, input.latitude, input.longitude);
+    checkInLocation = `${geo.outletName} (${geo.verdict.classification})`;
+    if (geo.verdict.radiusMeters) radiusStr = String(geo.verdict.radiusMeters);
+    if (geo.verdict.classification !== 'INSIDE_RADIUS') {
+      return { ok: false, error: telegramGeoError(geo.verdict.classification, geo.verdict.distanceMeters, geo.verdict.radiusMeters) };
     }
+    outletId = geo.resolvedOutletId;
+    if (geo.crossOutlet) crossOutletNote = `absen di outlet ${geo.outletName} (bukan outlet utama)`;
   }
   if (reportedGeo) {
     latStr = String(reportedGeo.latitude);
     lonStr = String(reportedGeo.longitude);
     if (!isTelegramStaff) {
-      const outlet = outletId ? await findRow(TABS.outlets, 'outlet_id', outletId) : null;
-      const verdict = classifyLocation(reportedGeo, outlet?.row
-        ? {
-            latitude: Number(outlet.row.latitude),
-            longitude: Number(outlet.row.longitude),
-            attendanceRadiusM: Number(outlet.row.attendance_radius_m)
-          }
-        : null);
-      checkInLocation = verdict.classification;
-      radiusStr = verdict.radiusMeters ? String(verdict.radiusMeters) : '';
-      if (verdict.outsideRadius && !GEO_EXEMPT_ROLES.has((input.actor.role ?? '').toLowerCase())) {
-        return { ok: false, error: telegramGeoError(verdict.classification, verdict.distanceMeters, verdict.radiusMeters) };
+      const outlets = (await readTab<Record<string, string>>(TABS.outlets)) as unknown as OutletRow[];
+      const resolved = resolveOutletForGeo(outletId, reportedGeo, outlets);
+      const matched = outlets.find((row) => row.outlet_id === resolved.outletId) as unknown as Record<string, string> | undefined;
+      checkInLocation = `${matched?.outlet_name || resolved.outletId} (${resolved.verdict.classification})`;
+      radiusStr = resolved.verdict.radiusMeters ? String(resolved.verdict.radiusMeters) : '';
+      if (resolved.verdict.outsideRadius && !GEO_EXEMPT_ROLES.has((input.actor.role ?? '').toLowerCase())) {
+        return { ok: false, error: telegramGeoError(resolved.verdict.classification, resolved.verdict.distanceMeters, resolved.verdict.radiusMeters) };
       }
+      outletId = resolved.outletId;
+      if (resolved.crossOutlet) crossOutletNote = `absen di outlet ${matched?.outlet_name || resolved.outletId} (bukan outlet utama)`;
     }
   }
 
@@ -206,7 +210,7 @@ export async function performClockIn(input: {
     correction_status: '',
     correction_reason: '',
     approved_by: '',
-    notes: [`clock-in via ${input.source}`, input.source === 'telegram' ? input.telegramUpdateMarker : ''].filter(Boolean).join(' | '),
+    notes: [`clock-in via ${input.source}`, crossOutletNote, input.source === 'telegram' ? input.telegramUpdateMarker : ''].filter(Boolean).join(' | '),
     created_at: now,
     updated_at: now
   };
@@ -245,16 +249,21 @@ export async function performClockOut(input: {
   }
 
   const timeNow = formatTimeWib(new Date());
-  const isTelegramStaff = input.source === 'telegram' && !GEO_EXEMPT_ROLES.has((input.actor.role ?? '').toLowerCase());
+  const exempt = GEO_EXEMPT_ROLES.has((input.actor.role ?? '').toLowerCase());
+  const reportedGeo = parseGeoPoint(input.latitude, input.longitude);
+  const mustCheckGeo = !exempt && (input.source === 'telegram' || Boolean(reportedGeo));
   let checkOutLocation = found.row.check_out_location ?? '';
   let checkOutGeoNote = '';
-  if (isTelegramStaff) {
-    const { verdict } = await checkTelegramGeo(found.row.employee_id, input.latitude, input.longitude);
-    if (verdict.classification !== 'INSIDE_RADIUS') {
-      return { ok: false, error: telegramGeoError(verdict.classification, verdict.distanceMeters, verdict.radiusMeters) };
+  if (mustCheckGeo) {
+    const geo = await checkTelegramGeo(found.row.employee_id, input.latitude, input.longitude);
+    if (geo.verdict.classification !== 'INSIDE_RADIUS') {
+      return { ok: false, error: telegramGeoError(geo.verdict.classification, geo.verdict.distanceMeters, geo.verdict.radiusMeters) };
     }
-    checkOutLocation = verdict.classification;
-    checkOutGeoNote = `clock-out GPS=${String(input.latitude)},${String(input.longitude)} radius=${verdict.radiusMeters}m`;
+    checkOutLocation = `${geo.outletName} (${geo.verdict.classification})`;
+    checkOutGeoNote = `clock-out GPS=${String(input.latitude)},${String(input.longitude)} radius=${geo.verdict.radiusMeters}m`;
+    if (geo.resolvedOutletId !== found.row.outlet_id) {
+      checkOutGeoNote += ` | clock-out outlet ${geo.outletName} berbeda dari outlet absen masuk`;
+    }
   }
   const overtimeMinutes = computeOvertimeMinutes(found.row.scheduled_check_in, found.row.scheduled_check_out, timeNow);
   const notes = [found.row.notes, `clock-out source=${input.source}`, checkOutGeoNote, input.source === 'telegram' ? input.telegramUpdateMarker : ''].filter(Boolean).join(' | ');

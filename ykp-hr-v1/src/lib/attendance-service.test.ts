@@ -143,8 +143,36 @@ describe('performClockIn / performClockOut (mock store)', () => {
     expect(out.ok).toBe(true);
     if (out.ok) {
       expect(out.row.actual_check_out).toMatch(/^\d{2}:\d{2}$/);
-      expect(out.row.check_out_location).toBe('INSIDE_RADIUS');
+      expect(out.row.check_out_location).toContain('INSIDE_RADIUS');
+      expect(out.row.check_out_location).not.toBe('INSIDE_RADIUS');
       expect(Number(out.row.overtime_minutes)).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('records the outlet where the employee actually clocked in', async () => {
+    const res = await performClockIn({
+      employeeId: 'EMP-008',
+      latitude: -6.2607,
+      longitude: 106.8105,
+      actor: { userId: 'USR-T', role: 'employee', employeeId: 'EMP-008' },
+      source: 'web'
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.row.outlet_id).toBe('OL-002');
+    expect(res.row.check_in_location).toContain('Sekarpizza Kemang');
+  });
+
+  it('rejects a clock-in far from every outlet of the brand', async () => {
+    const res = await performClockIn({
+      employeeId: 'EMP-007',
+      latitude: -6.9,
+      longitude: 107.6,
+      actor: { userId: 'USR-T', role: 'employee', employeeId: 'EMP-007' },
+      source: 'web'
+    });
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.message.toLowerCase()).toContain('radius');
   });
 });
