@@ -63,4 +63,14 @@ describe('payroll engine', () => {
     const r = computePayroll({ ...baseInput, late_minutes: 40 });
     expect(r.late_deduction).toBe(0);
   });
+
+  it('caps the late deduction at max_penalty', () => {
+    const r = computePayroll({ ...baseInput, late_minutes: 600, late_amount_per_minute: 5000, late_max_penalty: 150000 });
+    expect(r.late_deduction).toBe(150000);
+  });
+
+  it('supports a flat penalty per late day', () => {
+    const r = computePayroll({ ...baseInput, late_minutes: 40, late_days: 3, late_calculation_method: 'FLAT', late_flat_amount: 25000 });
+    expect(r.late_deduction).toBe(75000);
+  });
 });

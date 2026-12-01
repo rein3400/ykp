@@ -59,8 +59,24 @@ interface Adjustment {
   payroll_period: string;
 }
 interface LatenessRule {
+  brand_id: string;
+  outlet_id: string;
   amount_per_minute: string;
+  flat_amount: string;
+  max_penalty: string;
+  calculation_method: string;
   active_status: string;
+}
+
+/** Most specific active rule wins: outlet > brand > global. */
+function ruleFor(rules: LatenessRule[], brandId: string, outletId: string): LatenessRule | undefined {
+  const active = rules.filter((r) => r.active_status === 'active');
+  return (
+    active.find((r) => r.outlet_id && r.outlet_id === outletId) ||
+    active.find((r) => !r.outlet_id && r.brand_id && r.brand_id === brandId) ||
+    active.find((r) => !r.outlet_id && !r.brand_id) ||
+    active[0]
+  );
 }
 
 export const POST = handler(async (req) => {
@@ -84,8 +100,6 @@ export const POST = handler(async (req) => {
     readTab<Adjustment>(TABS.adjustments),
     readTab<LatenessRule>(TABS.latenessRules)
   ]);
-  const rule = rules.find((r) => r.active_status === 'active') ?? rules[0];
-  const amountPerMinute = Number(rule?.amount_per_minute ?? 5000);
 
   const totalDays = periodDays(periodStart, periodEnd);
   const rows: Record<string, string>[] = [];
@@ -129,6 +143,9 @@ export const POST = handler(async (req) => {
     const adjustmentTotals = summarizePayrollAdjustments(empAdj);
     const { bonus, incentive, penalty, allowance, cashAdvance, overtime, reimbursement, otherDeduction } = adjustmentTotals;
 
+    const rule = ruleFor(rules, e.brand_id, e.outlet_id);
+    const amountPerMinute = Number(rule?.amount_per_minute ?? 0);
+
     const input: PayrollInput = {
       employee_id: e.employee_id,
       full_name: e.full_name,
@@ -143,6 +160,10 @@ export const POST = handler(async (req) => {
       unpaid_leave_days: unpaidLeaveDays,
       late_minutes: lateMinutes,
       late_amount_per_minute: amountPerMinute,
+      late_calculation_method: (rule?.calculation_method || 'PER_MINUTE').toUpperCase() === 'FLAT' ? 'FLAT' : 'PER_MINUTE',
+      late_flat_amount: Number(rule?.flat_amount ?? 0),
+      late_days: lateDays,
+      late_max_penalty: Number(rule?.max_penalty ?? 0),
       overtime_hours: overtimeHours,
       bonus: bonus + incentive + overtime + reimbursement,
       penalty: penalty,

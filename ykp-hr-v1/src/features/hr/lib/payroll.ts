@@ -34,6 +34,12 @@ export interface PayrollInput {
   late_minutes: number;
   /** Rate per late minute from the active lateness rule (0 = no deduction). */
   late_amount_per_minute?: number;
+  /** Lateness rule shape: per-minute rate or a flat amount per late day. */
+  late_calculation_method?: 'PER_MINUTE' | 'FLAT';
+  late_flat_amount?: number;
+  late_days?: number;
+  /** Upper bound for the period's late deduction (0/undefined = uncapped). */
+  late_max_penalty?: number;
   overtime_hours: number;
   bonus: number;
   penalty: number;
@@ -112,7 +118,11 @@ export function computePayroll(input: PayrollInput): PayrollResult {
   const proratedBasic = proRated ? Math.round((input.basic_salary * eff) / totalDays) : input.basic_salary;
 
   const attDeduction = attendanceDeduction(input);
-  const latePay = lateDeduction(input.late_minutes, input.late_amount_per_minute ?? 0);
+  const rawLate = input.late_calculation_method === 'FLAT'
+    ? (input.late_flat_amount ?? 0) * (input.late_days ?? 0)
+    : lateDeduction(input.late_minutes, input.late_amount_per_minute ?? 0);
+  const cap = input.late_max_penalty ?? 0;
+  const latePay = cap > 0 ? Math.min(rawLate, cap) : rawLate;
   const otPay = overtimePay(input);
 
   const gross = proratedBasic + otPay + input.bonus + input.allowance;
