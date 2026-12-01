@@ -11,6 +11,12 @@ interface Payroll {
   employee_name: string;
   basic_salary: string;
   net_salary: string;
+  bonus_total?: string;
+  incentive_total?: string;
+  allowance_total?: string;
+  penalty_total?: string;
+  cash_advance_deduction?: string;
+  other_deduction?: string;
   approval_status: string;
   payment_status: string;
   locked_status?: string;
@@ -51,8 +57,12 @@ export function PayrollTable({
   const [unlockId, setUnlockId] = React.useState<string | null>(null);
   const [unlockReason, setUnlockReason] = React.useState("");
   const [unlockErr, setUnlockErr] = React.useState("");
+  const [editId, setEditId] = React.useState<string | null>(null);
+  const [editDraft, setEditDraft] = React.useState<Record<string, string>>({});
+  const [editErr, setEditErr] = React.useState("");
 
   const canUnlock = userRole === "owner" || userRole === "super_admin";
+  const canEdit = ["owner", "super_admin", "finance_admin"].includes(userRole ?? "");
 
   async function validatePayment(id: string) {
     setBusyId(id);
@@ -177,6 +187,42 @@ export function PayrollTable({
       router.refresh();
     } catch (e) {
       toast.error("Gagal menandai dibayar", e instanceof Error ? e.message : "Terjadi kesalahan");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function toggleEdit(row: Payroll) {
+    setEditId(editId === row.payroll_id ? null : row.payroll_id);
+    setEditErr("");
+    setEditDraft({
+      basic_salary: String(row.basic_salary ?? "0"),
+      bonus_total: String(row.bonus_total ?? "0"),
+      incentive_total: String(row.incentive_total ?? "0"),
+      allowance_total: String(row.allowance_total ?? "0"),
+      penalty_total: String(row.penalty_total ?? "0"),
+      cash_advance_deduction: String(row.cash_advance_deduction ?? "0"),
+      other_deduction: String(row.other_deduction ?? "0"),
+    });
+  }
+
+  async function saveEdit(id: string) {
+    setEditErr("");
+    setBusyId(id);
+    try {
+      const r = await fetch("/api/hr/payroll/edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payroll_id: id, ...editDraft }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error?.message ?? "Gagal menyimpan");
+      setRows((prev) => prev.map((row) => (row.payroll_id === id ? { ...row, ...j.data } : row)));
+      setEditId(null);
+      toast.success("Payroll diperbarui");
+      router.refresh();
+    } catch (e) {
+      setEditErr(e instanceof Error ? e.message : "Terjadi kesalahan");
     } finally {
       setBusyId(null);
     }
@@ -326,6 +372,16 @@ export function PayrollTable({
                           Tandai Dibayar
                         </button>
                       )}
+                      {canEdit && !isLocked && row.payment_status !== "PAID" && (
+                        <button
+                          type="button"
+                          onClick={() => toggleEdit(row)}
+                          disabled={busyId !== null}
+                          className="rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          {editId === row.payroll_id ? "Tutup" : "Edit"}
+                        </button>
+                      )}
                       {isLocked && canUnlock && (
                         <button
                           type="button"
@@ -342,6 +398,52 @@ export function PayrollTable({
                     </div>
                   </td>
                 </tr>
+                {editId === row.payroll_id && canEdit && (
+                  <tr className="bg-slate-50">
+                    <td colSpan={7} className="px-3 py-3">
+                      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                        {[
+                          ["basic_salary", "Gaji Pokok"],
+                          ["bonus_total", "Bonus"],
+                          ["incentive_total", "Insentif"],
+                          ["allowance_total", "Tunjangan"],
+                          ["penalty_total", "Penalti"],
+                          ["cash_advance_deduction", "Kasbon"],
+                          ["other_deduction", "Potongan Lain"],
+                        ].map(([key, label]) => (
+                          <label key={key} className="text-xs text-slate-600">
+                            {label}
+                            <input
+                              inputMode="numeric"
+                              className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm"
+                              value={editDraft[key] ?? ""}
+                              onChange={(e) => setEditDraft({ ...editDraft, [key]: e.target.value })}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      {editErr && <p className="mt-2 text-xs text-red-600">{editErr}</p>}
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => saveEdit(row.payroll_id)}
+                          disabled={busyId !== null}
+                          className="rounded-md bg-[#E01020] px-3 py-1 text-xs font-medium text-white hover:bg-[#9c0b16] disabled:opacity-50"
+                        >
+                          {busyId === row.payroll_id ? "Menyimpan…" : "Simpan Perubahan"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditId(null)}
+                          className="rounded-md border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          Batal
+                        </button>
+                        <span className="self-center text-xs text-slate-500">Gross & net dihitung ulang otomatis.</span>
+                      </div>
+                    </td>
+                  </tr>
+                )}
                 {isExpanded && (
                   <tr className="bg-blue-50">
                     <td colSpan={7} className="px-3 py-3">
