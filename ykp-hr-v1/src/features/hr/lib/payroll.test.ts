@@ -52,4 +52,15 @@ describe('payroll engine', () => {
     expect(r.overtime_pay).toBe(Math.round(10 * hourly * 1.5));
     expect(r.gross_salary).toBe(baseInput.basic_salary + r.overtime_pay);
   });
+
+  it('deducts late minutes using the lateness rule', () => {
+    const r = computePayroll({ ...baseInput, late_minutes: 40, late_amount_per_minute: 5000 });
+    expect(r.late_deduction).toBe(200_000);
+    expect(r.net_salary).toBe(r.gross_salary - 200_000);
+  });
+
+  it('does not deduct late minutes when no rate is configured', () => {
+    const r = computePayroll({ ...baseInput, late_minutes: 40 });
+    expect(r.late_deduction).toBe(0);
+  });
 });

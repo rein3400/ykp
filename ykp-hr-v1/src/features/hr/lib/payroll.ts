@@ -32,6 +32,8 @@ export interface PayrollInput {
   paid_leave_days: number;
   unpaid_leave_days: number;
   late_minutes: number;
+  /** Rate per late minute from the active lateness rule (0 = no deduction). */
+  late_amount_per_minute?: number;
   overtime_hours: number;
   bonus: number;
   penalty: number;
@@ -45,6 +47,7 @@ export interface PayrollInput {
 export interface PayrollResult {
   basic_salary: number;
   attendance_deduction: number;
+  late_deduction: number;
   overtime_pay: number;
   bonus_total: number;
   penalty_total: number;
@@ -109,12 +112,14 @@ export function computePayroll(input: PayrollInput): PayrollResult {
   const proratedBasic = proRated ? Math.round((input.basic_salary * eff) / totalDays) : input.basic_salary;
 
   const attDeduction = attendanceDeduction(input);
+  const latePay = lateDeduction(input.late_minutes, input.late_amount_per_minute ?? 0);
   const otPay = overtimePay(input);
 
   const gross = proratedBasic + otPay + input.bonus + input.allowance;
   const net =
     gross -
     attDeduction -
+    latePay -
     input.penalty -
     input.cash_advance -
     input.bpjs_deduction -
@@ -124,6 +129,7 @@ export function computePayroll(input: PayrollInput): PayrollResult {
   return {
     basic_salary: proratedBasic,
     attendance_deduction: attDeduction,
+    late_deduction: latePay,
     overtime_pay: otPay,
     bonus_total: input.bonus,
     penalty_total: input.penalty,
